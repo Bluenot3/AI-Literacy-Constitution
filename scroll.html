@@ -1,0 +1,639 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Hash, Lock, Globe, ShieldCheck, Scale, ScrollText } from 'lucide-react';
+
+/* --- FONTS & GLOBAL STYLES --- */
+const fontLink = document.createElement('link');
+fontLink.href = 'https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600;700;800;900&display=swap';
+fontLink.rel = 'stylesheet';
+document.head.appendChild(fontLink);
+
+const Styles = () => (
+  <style>{`
+    :root {
+      --fed-black: #080808;
+      --fed-ink: #1a1a1a;
+      --fed-paper: #FFFFFF;
+      --fed-accent: #003366;
+      --font-serif: 'Crimson Pro', serif;
+      --font-mono: 'JetBrains Mono', monospace;
+      --font-sans: 'Inter', sans-serif;
+    }
+
+    body {
+      background-color: #E5E5E5;
+      color: var(--fed-black);
+      font-family: var(--font-serif);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow-x: hidden;
+    }
+
+    /* Typography */
+    h1, h2, h3, h4, h5 { font-family: var(--font-sans); letter-spacing: -0.02em; color: var(--fed-black); }
+    
+    .serif-body { 
+      font-family: var(--font-serif); 
+      font-size: 1.15rem; 
+      line-height: 1.65;
+      color: #222;
+      font-weight: 400;
+    }
+    
+    .mono-meta { font-family: var(--font-mono); letter-spacing: -0.03em; }
+
+    /* Layout & Effects */
+    .doc-shadow { 
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 
+                  0 2px 4px -1px rgba(0, 0, 0, 0.06), 
+                  0 20px 25px -5px rgba(0, 0, 0, 0.1),
+                  0 0 0 1px rgba(0,0,0,0.02); /* Border tint */
+    }
+
+    /* Silver Fine Mesh Pattern - Ultra High Res */
+    .silver-mesh {
+      background-image: 
+        linear-gradient(rgba(100, 100, 100, 0.08) 0.5px, transparent 0.5px),
+        linear-gradient(90deg, rgba(100, 100, 100, 0.08) 0.5px, transparent 0.5px);
+      background-size: 24px 24px;
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Print Optimization */
+    @media print {
+      body { background: white; }
+      .no-print { display: none; }
+      .page-break { page-break-before: always; }
+      .silver-mesh, canvas { display: none !important; }
+      .doc-shadow { box-shadow: none; margin: 0; width: 100%; max-width: 100%; }
+      .interactive-line { border: none !important; padding: 0 !important; margin: 0 !important; }
+    }
+    
+    /* Interactive States */
+    .interactive-line {
+      position: relative;
+      transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+    }
+    .interactive-line:hover {
+      background-color: rgba(0, 0, 0, 0.02);
+      padding-left: 12px;
+      margin-left: -12px;
+    }
+    .interactive-line:hover::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background-color: var(--fed-black);
+    }
+
+    /* Animations */
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-enter {
+      animation: fadeUp 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+      opacity: 0;
+    }
+    .delay-100 { animation-delay: 0.1s; }
+    .delay-200 { animation-delay: 0.2s; }
+    .delay-300 { animation-delay: 0.3s; }
+  `}</style>
+);
+
+/* --- ADVANCED NEURAL CANVAS --- */
+const ParticleCanvas = () => {
+  const canvasRef = useRef(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    let animationFrameId;
+    let particles = [];
+    let mouse = { x: -1000, y: -1000 };
+    let time = 0;
+
+    const init = () => {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      
+      ctx.scale(dpr, dpr);
+      canvas.style.width = `${rect.width}px`;
+      canvas.style.height = `${rect.height}px`;
+
+      particles = [];
+      const density = 0.00015; // High density for richness
+      const count = Math.floor(rect.width * rect.height * density);
+      
+      for (let i = 0; i < count; i++) {
+        particles.push(new Particle(rect.width, rect.height));
+      }
+    };
+
+    class Particle {
+      constructor(w, h) {
+        this.x = Math.random() * w;
+        this.y = Math.random() * h;
+        this.baseVx = (Math.random() - 0.5) * 0.4;
+        this.baseVy = (Math.random() - 0.5) * 0.4;
+        this.vx = this.baseVx;
+        this.vy = this.baseVy;
+        this.size = Math.random() < 0.1 ? 2.5 : 1.5; 
+        this.friction = 0.94;
+        this.pulsePhase = Math.random() * Math.PI * 2;
+      }
+
+      update(w, h, mouseX, mouseY) {
+        // Subtle magnetic pull
+        const dx = mouseX - this.x;
+        const dy = mouseY - this.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const forceRadius = 250;
+
+        if (dist < forceRadius) {
+            const force = (forceRadius - dist) / forceRadius;
+            const angle = Math.atan2(dy, dx);
+            const push = 1.2; 
+            
+            // Attract to cursor
+            this.vx += Math.cos(angle) * push * force * 0.08;
+            this.vy += Math.sin(angle) * push * force * 0.08;
+        }
+
+        this.vx = this.vx * this.friction + this.baseVx * (1 - this.friction);
+        this.vy = this.vy * this.friction + this.baseVy * (1 - this.friction);
+
+        this.x += this.vx;
+        this.y += this.vy;
+
+        if (this.x < 0) this.x = w;
+        if (this.x > w) this.x = 0;
+        if (this.y < 0) this.y = h;
+        if (this.y > h) this.y = 0;
+      }
+
+      draw(ctx, time) {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        // Slowly rotate diamonds
+        ctx.rotate(Math.PI / 4 + time * 0.2);
+        
+        // Pulse opacity
+        const opacity = 0.4 + Math.sin(time * 2 + this.pulsePhase) * 0.2;
+        ctx.fillStyle = `rgba(120, 120, 120, ${opacity})`;
+        
+        ctx.fillRect(-this.size/2, -this.size/2, this.size, this.size);
+        ctx.restore();
+      }
+    }
+
+    const animate = () => {
+      time += 0.01;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      ctx.clearRect(0, 0, rect.width, rect.height);
+      
+      particles.forEach((p, i) => {
+        p.update(rect.width, rect.height, mouse.x, mouse.y);
+        
+        // Draw Mouse Connections
+        const dxMouse = mouse.x - p.x;
+        const dyMouse = mouse.y - p.y;
+        const distMouse = Math.sqrt(dxMouse * dxMouse + dyMouse * dyMouse);
+        const mouseRange = 200;
+
+        if (distMouse < mouseRange) {
+           ctx.beginPath();
+           ctx.strokeStyle = `rgba(40, 40, 40, ${0.25 * (1 - distMouse / mouseRange)})`;
+           ctx.lineWidth = 0.6;
+           ctx.moveTo(p.x, p.y);
+           ctx.lineTo(mouse.x, mouse.y);
+           ctx.stroke();
+        }
+
+        // Intra-particle connections
+        const connectRange = 85;
+        for (let j = i + 1; j < particles.length; j++) {
+          const p2 = particles[j];
+          const dx = p.x - p2.x;
+          const dy = p.y - p2.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+
+          if (dist < connectRange) {
+            ctx.beginPath();
+            ctx.strokeStyle = `rgba(160, 160, 160, ${0.15 * (1 - dist / connectRange)})`;
+            ctx.lineWidth = 0.4;
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.stroke();
+          }
+        }
+        
+        p.draw(ctx, time);
+      });
+
+      animationFrameId = requestAnimationFrame(animate);
+    };
+
+    const handleMouseMove = (e) => {
+      if(canvas.offsetParent) {
+          const rect = canvas.getBoundingClientRect();
+          mouse.x = e.clientX - rect.left;
+          mouse.y = e.clientY - rect.top;
+      }
+    };
+
+    window.addEventListener('resize', init);
+    document.addEventListener('mousemove', handleMouseMove);
+    
+    init();
+    animate();
+
+    return () => {
+      window.removeEventListener('resize', init);
+      document.removeEventListener('mousemove', handleMouseMove);
+      cancelAnimationFrame(animationFrameId);
+    };
+  }, []);
+
+  return <canvas ref={canvasRef} className="absolute inset-0 z-0 opacity-80 pointer-events-none" />;
+};
+
+/* --- SUB-COMPONENTS --- */
+
+const Header = () => (
+  <div className="border-b-[3px] border-black pb-8 mb-8 relative z-10 animate-enter">
+    <div className="flex justify-between items-start mb-6">
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center gap-2 mb-2">
+          <div className="bg-black text-white px-1.5 py-0.5 text-[10px] font-bold tracking-wider uppercase font-sans">Official Record</div>
+        </div>
+        <span className="mono-meta text-xs uppercase tracking-widest text-gray-500">
+          Classification: <span className="text-black font-bold">PUBLIC / OPEN</span>
+        </span>
+        <span className="mono-meta text-xs uppercase tracking-widest text-gray-500">
+          Jurisdiction: <span className="text-black">ZEN ECOSYSTEM</span>
+        </span>
+      </div>
+      <div className="text-right flex flex-col items-end">
+        <div className="border-2 border-black px-4 py-2 mb-2 bg-white">
+          <span className="font-mono text-2xl font-bold tracking-tighter block leading-none">004</span>
+        </div>
+        <span className="mono-meta text-gray-400 uppercase tracking-widest text-[10px]">Sequence ID</span>
+      </div>
+    </div>
+    
+    <div className="text-center space-y-6 max-w-4xl mx-auto relative">
+      {/* Dynamic Logo Loader */}
+      <div className="mx-auto w-40 h-40 flex items-center justify-center relative">
+        <img 
+            src="Untitled (1500 x 1500 px).png" 
+            alt="ZEN AI Co. Logo"
+            className="w-full h-full object-contain filter brightness-0 drop-shadow-sm"
+            onError={(e) => {
+                e.target.style.display = 'none';
+                e.target.nextSibling.style.display = 'flex';
+            }}
+        />
+        {/* Fallback */}
+        <div className="hidden w-32 h-32 border-4 border-black items-center justify-center bg-white rounded-full">
+             <span className="font-black text-4xl font-sans tracking-tighter">ZEN</span>
+        </div>
+      </div>
+      
+      <div>
+        <h1 className="text-5xl md:text-6xl font-black uppercase tracking-tight text-black leading-[0.9] mb-4">
+          The Zen AI<br/>Literacy Constitution
+        </h1>
+        <div className="h-1 w-32 bg-black mx-auto"></div>
+      </div>
+
+      <div className="grid grid-cols-3 gap-4 text-xs font-bold uppercase tracking-widest font-sans text-gray-400 border-t border-b border-gray-100 py-4 max-w-lg mx-auto">
+        <span>Est. 2024</span>
+        <span>Effective 2026</span>
+        <span>Ver. 2.0</span>
+      </div>
+
+      <p className="font-serif italic text-2xl text-gray-800 px-8 leading-relaxed max-w-3xl mx-auto">
+        "We are not building tools. We are building the builders."
+      </p>
+    </div>
+  </div>
+);
+
+const Article = ({ number, title, children }) => (
+  <section className="mb-20 interactive-line-container relative z-10 animate-enter delay-100">
+    <div className="flex items-center gap-6 mb-8 border-b border-gray-200 pb-4">
+      <div className="font-mono text-xl font-bold text-gray-300 shrink-0 select-none">ART. {number}</div>
+      <h2 className="font-sans text-2xl font-black uppercase tracking-tight text-black">{title}</h2>
+    </div>
+    <div className="pl-0 md:pl-16 space-y-8">
+      {children}
+    </div>
+  </section>
+);
+
+const Subsection = ({ id, title, children }) => (
+  <div className="group interactive-line relative py-2">
+    <div className="flex flex-col md:flex-row md:items-baseline gap-2 md:gap-4 mb-3">
+      <span className="font-mono text-xs text-gray-400 font-bold whitespace-nowrap bg-gray-50 px-1.5 py-0.5 rounded">{id}</span>
+      <h3 className="font-sans text-base font-bold uppercase text-gray-900 tracking-tight">{title}</h3>
+    </div>
+    <div className="text-gray-800 text-justify serif-body leading-relaxed">
+      {children}
+    </div>
+  </div>
+);
+
+const Sidebar = ({ scrollTo }) => (
+  <div className="hidden xl:flex fixed left-12 top-12 bottom-12 w-64 no-print flex-col justify-between z-50">
+    <div>
+      <div className="font-mono text-[10px] uppercase tracking-widest text-gray-400 mb-6 border-b border-gray-200 pb-2">
+        Index
+      </div>
+      <nav className="space-y-1 mb-12">
+        {['Preamble', 'I. Definitions', 'II. Literacy', 'III. Architects', 'IV. Deployment', 'V. Ethics', 'VI. Governance', 'VII. Community', 'VIII. Pledge'].map((item, i) => (
+          <button
+            key={i}
+            onClick={() => scrollTo(item.split(' ')[0].toLowerCase() === 'preamble' ? 'preamble' : `art-${item.split('.')[0].toLowerCase()}`)}
+            className="group flex items-center w-full text-left px-2 py-1.5 transition-all hover:bg-white rounded-sm"
+          >
+            <div className="w-1.5 h-1.5 bg-gray-300 rounded-full mr-3 group-hover:bg-black transition-colors"></div>
+            <span className="font-sans text-xs font-semibold text-gray-500 group-hover:text-black">
+              {item}
+            </span>
+          </button>
+        ))}
+      </nav>
+
+      <div className="font-mono text-[10px] uppercase tracking-widest text-gray-400 mb-4 border-b border-gray-200 pb-2">
+        Archives
+      </div>
+      <div className="space-y-4 opacity-70">
+         {[
+           { id: '001', title: 'Incorp. Articles', year: '2024' },
+           { id: '002', title: 'Youth Protocol', year: '2025' },
+           { id: '003', title: 'Infra. Standards', year: '2025' },
+         ].map(doc => (
+           <div key={doc.id} className="flex gap-3 items-center group cursor-pointer hover:opacity-100 transition-opacity">
+              <span className="font-mono text-[10px] text-gray-400 group-hover:text-black">{doc.id}</span>
+              <div className="flex flex-col">
+                <span className="font-sans text-xs font-bold text-gray-600 group-hover:text-black">{doc.title}</span>
+                <span className="text-[9px] text-gray-400 font-serif italic">Filed {doc.year}</span>
+              </div>
+           </div>
+         ))}
+         <div className="flex gap-3 items-center opacity-100 pl-2 border-l-2 border-black">
+            <span className="font-mono text-[10px] text-black font-bold">004</span>
+            <div className="flex flex-col">
+              <span className="font-sans text-xs font-bold text-black">Literacy Const.</span>
+              <span className="text-[9px] text-blue-900 font-serif italic font-bold">Active Record</span>
+            </div>
+         </div>
+      </div>
+    </div>
+
+    <div>
+      <div className="font-mono text-[10px] uppercase tracking-widest text-gray-400 mb-2">Verification</div>
+      <div className="flex items-center gap-2 border border-black/10 bg-white p-3 rounded-sm shadow-sm">
+        <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+        <span className="font-sans text-[10px] font-bold text-black uppercase tracking-tight">System Verified</span>
+      </div>
+    </div>
+  </div>
+);
+
+export default function ZenConstitutionFederal() {
+  const scrollTo = (id) => {
+    const el = document.getElementById(id);
+    if(el) el.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  return (
+    <div className="min-h-screen py-4 md:py-8 px-4 md:px-0 bg-[#E5E5E5]">
+      <Styles />
+      <Sidebar scrollTo={scrollTo} />
+
+      <main className="max-w-[215mm] mx-auto bg-white doc-shadow min-h-[297mm] relative overflow-hidden bg-white">
+        
+        {/* Background Layers */}
+        <div className="silver-mesh"></div>
+        <ParticleCanvas />
+
+        {/* Content Container */}
+        <div className="p-8 md:p-16 relative z-10">
+          
+          <Header />
+
+          {/* Preamble */}
+          <div id="preamble" className="mb-20 bg-white/90 backdrop-blur-sm p-10 border-l-[6px] border-black shadow-sm animate-enter delay-200">
+            <span className="font-mono text-xs uppercase text-gray-500 mb-4 block tracking-[0.2em]">Preamble</span>
+            <p className="serif-body text-xl font-medium text-justify leading-relaxed text-gray-900">
+              We, the community of Intelligence Architects, recognizing that artificial intelligence represents the most significant technological transformation in human history, and acknowledging our responsibility to ensure this power serves humanity's highest aspirations, hereby establish this Constitution to guide the education, deployment, and governance of AI systems. This Constitution is not a set of rules to constrain creativity. It is a foundation upon which to build with confidence—a shared understanding that enables bold innovation while preserving human dignity, safety, and agency.
+            </p>
+          </div>
+
+          {/* Article I: Definitions (New) */}
+          <div id="art-i">
+            <Article number="I" title="Definitions & Scope">
+              <Subsection id="SEC 1.1" title="The Intelligence Architect">
+                An individual who designs, builds, and deploys AI systems with an understanding of their mechanistic operations, failure modes, and societal impact. This distinction separates the mere user from the creator.
+              </Subsection>
+              <Subsection id="SEC 1.2" title="The Artifact">
+                Any deployable AI system, application, or agent created by a student or practitioner. An artifact is the unit of proof for competence; theory without artifact is invalid.
+              </Subsection>
+              <Subsection id="SEC 1.3" title="The Ecosystem">
+                The interconnected network of ZEN AI Co. platforms, tools, and community members, operating under the jurisdiction of these principles.
+              </Subsection>
+            </Article>
+          </div>
+
+          {/* Article II: Literacy */}
+          <div id="art-ii">
+            <Article number="II" title="The Right to AI Literacy">
+              <Subsection id="SEC 2.1" title="Universal Access">
+                Every person, regardless of age, background, economic status, or geographic location, possesses an inherent right to understand and meaningfully participate in the AI-transformed world. AI literacy is not a privilege for the technical elite; it is a civic necessity. The ability to understand, evaluate, and deploy AI systems should be as universal as reading and mathematics.
+              </Subsection>
+              <Subsection id="SEC 2.2" title="The Deployment Imperative">
+                Understanding AI requires doing AI. Theory without practice produces spectators, not architects. We therefore commit that every learning experience shall culminate in a deployable artifact. Credentials shall be linked to proof of capability, not mere attendance. Portfolios of deployed work shall replace certificates of completion.
+              </Subsection>
+              <Subsection id="SEC 2.3" title="The Complexity Covenant">
+                Students deserve to work with real systems, not sanitized simulations that misrepresent the actual challenges of AI development. Learning environments shall reflect production-grade complexity. Failure modes, edge cases, and ethical dilemmas shall be central to education.
+              </Subsection>
+            </Article>
+          </div>
+
+          {/* Article III: Architects */}
+          <div id="art-iii">
+            <Article number="III" title="The Responsibilities of the Architect">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-6">
+                <div className="border border-gray-200 p-6 bg-white/80 backdrop-blur-sm hover:border-black transition-colors">
+                  <h4 className="font-sans font-bold text-sm uppercase mb-3 flex items-center gap-2">
+                    <Hash size={16} /> SEC 3.1 Competence
+                  </h4>
+                  <p className="text-sm serif-body">An Intelligence Architect shall possess deep understanding of the systems they create. Competence includes mechanistic understanding of processing, failure mode awareness, and performance optimization.</p>
+                </div>
+                <div className="border border-gray-200 p-6 bg-white/80 backdrop-blur-sm hover:border-black transition-colors">
+                  <h4 className="font-sans font-bold text-sm uppercase mb-3 flex items-center gap-2">
+                    <Lock size={16} /> SEC 3.2 Stewardship
+                  </h4>
+                  <p className="text-sm serif-body">An Architect bears responsibility for unintended consequences. Obligations include harm prevention, transparency, accountability, and respecting user autonomy.</p>
+                </div>
+              </div>
+              <Subsection id="SEC 3.3" title="Continuous Learning">
+                The field of AI evolves faster than traditional education can track. An Intelligence Architect commits to perpetual growth: weekly engagement, community participation, and the humility to remain open to revision.
+              </Subsection>
+            </Article>
+          </div>
+
+          {/* Article IV: Deployment */}
+          <div id="art-iv">
+            <Article number="IV" title="Deployment Protocols">
+              <Subsection id="SEC 4.1" title="The Containment Doctrine">
+                Autonomous systems shall operate within defined boundaries that prevent unintended consequences. All agents shall have explicit permission scopes, and tool access shall follow the principle of least privilege. Actions with irreversible consequences shall require human confirmation.
+              </Subsection>
+              <Subsection id="SEC 4.2" title="The Transparency Mandate">
+                Users have the right to understand when they are interacting with AI. Significant decisions shall be explainable in human-understandable terms. Data sources and model limitations shall be documented.
+              </Subsection>
+              <Subsection id="SEC 4.3" title="Human-in-the-Loop">
+                Automation shall enhance human judgment, not replace it in critical domains. High-stakes decisions (medical, legal, financial) shall include human review. Override mechanisms shall be accessible and functional.
+              </Subsection>
+            </Article>
+          </div>
+
+          {/* Article V: Ethics */}
+          <div id="art-v">
+            <Article number="V" title="Ethics & Governance">
+              <div className="space-y-6">
+                  <div className="flex gap-6 border-b border-gray-100 pb-6">
+                      <div className="font-mono text-xs text-gray-500 w-24 shrink-0 pt-1">SEC 5.1</div>
+                      <div>
+                        <strong className="font-sans text-sm block uppercase mb-2 text-black">The Bias Imperative</strong>
+                        <span className="serif-body text-base text-gray-700">AI systems inherit bias. This is a fundamental property to be managed. Outputs shall be tested across demographic groups before deployment.</span>
+                      </div>
+                  </div>
+                  <div className="flex gap-6 border-b border-gray-100 pb-6">
+                      <div className="font-mono text-xs text-gray-500 w-24 shrink-0 pt-1">SEC 5.2</div>
+                      <div>
+                        <strong className="font-sans text-sm block uppercase mb-2 text-black">The Privacy Compact</strong>
+                        <span className="serif-body text-base text-gray-700">Personal data is a sacred trust. Anonymization and aggregation shall be preferred over individual-level data.</span>
+                      </div>
+                  </div>
+                  <div className="flex gap-6 border-b border-gray-100 pb-6">
+                      <div className="font-mono text-xs text-gray-500 w-24 shrink-0 pt-1">SEC 5.3</div>
+                      <div>
+                        <strong className="font-sans text-sm block uppercase mb-2 text-black">Documentation Standard</strong>
+                        <span className="serif-body text-base text-gray-700">System architecture and data provenance must be recorded. What is not documented does not exist.</span>
+                      </div>
+                  </div>
+              </div>
+            </Article>
+          </div>
+
+          {/* Article VI: Governance (Brief) */}
+          <div id="art-vi">
+            <Article number="VI" title="Governance Framework">
+              <Subsection id="SEC 6.1" title="Evaluation & Incident Protocol">
+                Deployed systems shall be continuously evaluated. Response to harm shall be swift, transparent, and constructive.
+              </Subsection>
+            </Article>
+          </div>
+
+          {/* Article VII: Community */}
+          <div id="art-vii">
+            <Article number="VII" title="The Community Covenant">
+              <Subsection id="SEC 7.1" title="The Teaching Imperative">
+                Those who have learned bear responsibility to help others learn. Mentorship shall be a core activity, and barriers to entry shall be actively lowered.
+              </Subsection>
+              <Subsection id="SEC 7.2" title="Collaboration & Future">
+                Complex challenges require collective intelligence. Short-term convenience shall not override long-term safety. Precedents shall be set intentionally, not accidentally.
+              </Subsection>
+            </Article>
+          </div>
+
+          {/* Article VIII: The Pledge */}
+          <div id="art-viii" className="mt-24 border-t-8 border-black pt-16 page-break">
+            <div className="text-center mb-16">
+              <h2 className="font-sans text-3xl font-black uppercase tracking-widest text-black mb-3">Article VIII: The Zen Pledge</h2>
+              <span className="font-mono text-xs text-gray-500 tracking-[0.3em]">SWORN AFFIRMATION OF THE ARCHITECT</span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-y-8 max-w-4xl mx-auto mb-20">
+              {[
+                { t: "To Learn Deeply", d: "I will not be satisfied with surface-level understanding. I will pursue the mechanism." },
+                { t: "To Build Responsibly", d: "Every system I deploy will be designed with active consideration for those it affects." },
+                { t: "To Deploy Boldly", d: "I will not let fear of imperfection prevent me from creating. I will ship." },
+                { t: "To Teach Generously", d: "I will share my knowledge and mentor those who follow. I will lower barriers." },
+                { t: "To Govern Wisely", d: "I will maintain oversight. I will not abandon my creations to entropy." },
+                { t: "To Evolve Continuously", d: "I will embrace the uncertainty of this rapidly changing field." },
+                { t: "To Serve Humanity", d: "Technology is a means, not an end. The goal is human flourishing." }
+              ].map((item, i) => (
+                <div key={i} className="flex gap-8 pb-8 border-b border-gray-100 last:border-0 hover:bg-gray-50 transition-colors p-4 rounded">
+                  <span className="font-mono text-2xl font-bold text-gray-300 w-12 text-right">0{i+1}</span>
+                  <div>
+                    <span className="font-sans font-black uppercase text-base tracking-wide block mb-2">{item.t}</span>
+                    <span className="serif-body text-base text-gray-600">{item.d}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Official Ratification Area */}
+            <div className="mt-20 p-10 bg-gray-50 border border-gray-200 relative overflow-hidden">
+               {/* Watermark in ratification box */}
+               <div className="absolute -right-10 -bottom-10 opacity-5 pointer-events-none">
+                 <ShieldCheck size={200} />
+               </div>
+               
+               <div className="flex flex-col md:flex-row justify-between items-end relative z-10">
+                 <div>
+                    <div className="font-mono text-[10px] uppercase text-gray-500 mb-12 tracking-widest">Ratifying Authority</div>
+                    <div className="h-20 border-b-[3px] border-black mb-4 relative w-72">
+                       <span className="font-sans font-black text-4xl tracking-tighter text-black uppercase absolute bottom-2 left-0">
+                         ZEN AI Co.
+                       </span>
+                       <div className="absolute right-0 bottom-4 w-12 h-12 border-2 border-red-700 rounded-full opacity-30 flex items-center justify-center -rotate-12">
+                          <span className="text-[8px] font-bold text-red-700 uppercase">Sealed</span>
+                       </div>
+                    </div>
+                    <div className="font-sans text-xs font-bold uppercase tracking-widest">ZEN AI Co. Governance Body</div>
+                 </div>
+                 
+                 <div className="text-right mt-12 md:mt-0">
+                    <div className="font-mono text-[10px] uppercase text-gray-500 mb-2 tracking-widest">Effective Date</div>
+                    <div className="font-sans text-2xl font-black mb-6">January 23, 2026</div>
+                    
+                    <div className="font-mono text-[10px] uppercase text-gray-500 mb-2 tracking-widest">Jurisdiction</div>
+                    <div className="font-sans text-sm font-bold uppercase">Washington, D.C.</div>
+                 </div>
+               </div>
+            </div>
+          </div>
+
+          {/* Footer */}
+          <div className="mt-20 pt-8 border-t border-gray-200 flex flex-col md:flex-row justify-between items-center text-[10px] font-mono text-gray-400 uppercase gap-4">
+            <div className="flex items-center gap-2">
+               <Globe size={12} />
+               <span>Official Public Record • ZEN AI Co.</span>
+            </div>
+            <span>Doc. Sequence 004</span>
+            <span>Secure Hash: 7A9-X42-BB1-ZEN-MAIN</span>
+          </div>
+
+        </div>
+      </main>
+
+      <div className="text-center mt-12 mb-12 space-y-2 no-print opacity-50">
+        <p className="font-mono text-xs text-gray-500">System Note: Document formatted for ISO A4/Letter print standards.</p>
+      </div>
+    </div>
+  );
+}
