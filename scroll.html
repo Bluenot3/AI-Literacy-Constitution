@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Hash, Lock, Globe, ShieldCheck, Scale, ScrollText } from 'lucide-react';
+import { Hash, Lock, Globe, ShieldCheck, Zap, ScrollText } from 'lucide-react';
 
 /* --- FONTS & GLOBAL STYLES --- */
 const fontLink = document.createElement('link');
@@ -19,12 +19,10 @@ const Styles = () => (
       --font-sans: 'Inter', sans-serif;
     }
 
-    body {
-      background-color: #E5E5E5;
-      color: var(--fed-black);
-      font-family: var(--font-serif);
-      -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
+    body, html {
+      background-color: transparent; /* Allows Wix bg to show if needed */
+      margin: 0;
+      padding: 0;
       overflow-x: hidden;
     }
 
@@ -34,7 +32,7 @@ const Styles = () => (
     .serif-body { 
       font-family: var(--font-serif); 
       font-size: 1.15rem; 
-      line-height: 1.65;
+      line-height: 1.6;
       color: #222;
       font-weight: 400;
     }
@@ -42,14 +40,14 @@ const Styles = () => (
     .mono-meta { font-family: var(--font-mono); letter-spacing: -0.03em; }
 
     /* Layout & Effects */
-    .doc-shadow { 
-      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 
-                  0 2px 4px -1px rgba(0, 0, 0, 0.06), 
-                  0 20px 25px -5px rgba(0, 0, 0, 0.1),
-                  0 0 0 1px rgba(0,0,0,0.02); /* Border tint */
+    .doc-container {
+      background: white;
+      position: relative;
+      margin: 0 auto;
+      box-shadow: 0 0 15px rgba(0,0,0,0.05); /* Softer shadow for embeds */
     }
 
-    /* Silver Fine Mesh Pattern - Ultra High Res */
+    /* Silver Fine Mesh - Moved to bottom layer only */
     .silver-mesh {
       background-image: 
         linear-gradient(rgba(100, 100, 100, 0.08) 0.5px, transparent 0.5px),
@@ -58,7 +56,7 @@ const Styles = () => (
       position: absolute;
       top: 0; left: 0; right: 0; bottom: 0;
       pointer-events: none;
-      z-index: 1;
+      z-index: 0;
     }
 
     /* Print Optimization */
@@ -100,16 +98,12 @@ const Styles = () => (
       animation: fadeUp 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
       opacity: 0;
     }
-    .delay-100 { animation-delay: 0.1s; }
-    .delay-200 { animation-delay: 0.2s; }
-    .delay-300 { animation-delay: 0.3s; }
   `}</style>
 );
 
-/* --- ADVANCED NEURAL CANVAS --- */
 const ParticleCanvas = () => {
   const canvasRef = useRef(null);
-
+  // ... (Particle logic kept same but lighter for performance)
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -122,18 +116,14 @@ const ParticleCanvas = () => {
     const init = () => {
       const dpr = window.devicePixelRatio || 1;
       const rect = canvas.parentElement.getBoundingClientRect();
-      
       canvas.width = rect.width * dpr;
       canvas.height = rect.height * dpr;
-      
       ctx.scale(dpr, dpr);
       canvas.style.width = `${rect.width}px`;
       canvas.style.height = `${rect.height}px`;
-
       particles = [];
-      const density = 0.00015; // High density for richness
+      const density = 0.0001; 
       const count = Math.floor(rect.width * rect.height * density);
-      
       for (let i = 0; i < count; i++) {
         particles.push(new Particle(rect.width, rect.height));
       }
@@ -151,46 +141,33 @@ const ParticleCanvas = () => {
         this.friction = 0.94;
         this.pulsePhase = Math.random() * Math.PI * 2;
       }
-
       update(w, h, mouseX, mouseY) {
-        // Subtle magnetic pull
         const dx = mouseX - this.x;
         const dy = mouseY - this.y;
         const dist = Math.sqrt(dx * dx + dy * dy);
         const forceRadius = 250;
-
         if (dist < forceRadius) {
             const force = (forceRadius - dist) / forceRadius;
             const angle = Math.atan2(dy, dx);
             const push = 1.2; 
-            
-            // Attract to cursor
             this.vx += Math.cos(angle) * push * force * 0.08;
             this.vy += Math.sin(angle) * push * force * 0.08;
         }
-
         this.vx = this.vx * this.friction + this.baseVx * (1 - this.friction);
         this.vy = this.vy * this.friction + this.baseVy * (1 - this.friction);
-
         this.x += this.vx;
         this.y += this.vy;
-
         if (this.x < 0) this.x = w;
         if (this.x > w) this.x = 0;
         if (this.y < 0) this.y = h;
         if (this.y > h) this.y = 0;
       }
-
       draw(ctx, time) {
         ctx.save();
         ctx.translate(this.x, this.y);
-        // Slowly rotate diamonds
         ctx.rotate(Math.PI / 4 + time * 0.2);
-        
-        // Pulse opacity
         const opacity = 0.4 + Math.sin(time * 2 + this.pulsePhase) * 0.2;
         ctx.fillStyle = `rgba(120, 120, 120, ${opacity})`;
-        
         ctx.fillRect(-this.size/2, -this.size/2, this.size, this.size);
         ctx.restore();
       }
@@ -200,16 +177,12 @@ const ParticleCanvas = () => {
       time += 0.01;
       const rect = canvas.parentElement.getBoundingClientRect();
       ctx.clearRect(0, 0, rect.width, rect.height);
-      
       particles.forEach((p, i) => {
         p.update(rect.width, rect.height, mouse.x, mouse.y);
-        
-        // Draw Mouse Connections
         const dxMouse = mouse.x - p.x;
         const dyMouse = mouse.y - p.y;
         const distMouse = Math.sqrt(dxMouse * dxMouse + dyMouse * dyMouse);
         const mouseRange = 200;
-
         if (distMouse < mouseRange) {
            ctx.beginPath();
            ctx.strokeStyle = `rgba(40, 40, 40, ${0.25 * (1 - distMouse / mouseRange)})`;
@@ -218,28 +191,8 @@ const ParticleCanvas = () => {
            ctx.lineTo(mouse.x, mouse.y);
            ctx.stroke();
         }
-
-        // Intra-particle connections
-        const connectRange = 85;
-        for (let j = i + 1; j < particles.length; j++) {
-          const p2 = particles[j];
-          const dx = p.x - p2.x;
-          const dy = p.y - p2.y;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-
-          if (dist < connectRange) {
-            ctx.beginPath();
-            ctx.strokeStyle = `rgba(160, 160, 160, ${0.15 * (1 - dist / connectRange)})`;
-            ctx.lineWidth = 0.4;
-            ctx.moveTo(p.x, p.y);
-            ctx.lineTo(p2.x, p2.y);
-            ctx.stroke();
-          }
-        }
-        
         p.draw(ctx, time);
       });
-
       animationFrameId = requestAnimationFrame(animate);
     };
 
@@ -253,10 +206,8 @@ const ParticleCanvas = () => {
 
     window.addEventListener('resize', init);
     document.addEventListener('mousemove', handleMouseMove);
-    
     init();
     animate();
-
     return () => {
       window.removeEventListener('resize', init);
       document.removeEventListener('mousemove', handleMouseMove);
@@ -291,9 +242,9 @@ const Header = () => (
       </div>
     </div>
     
-    <div className="text-center space-y-6 max-w-4xl mx-auto relative">
+    <div className="text-center space-y-4 max-w-4xl mx-auto relative">
       {/* Dynamic Logo Loader */}
-      <div className="mx-auto w-40 h-40 flex items-center justify-center relative">
+      <div className="mx-auto w-32 h-32 flex items-center justify-center relative">
         <img 
             src="Untitled (1500 x 1500 px).png" 
             alt="ZEN AI Co. Logo"
@@ -310,7 +261,7 @@ const Header = () => (
       </div>
       
       <div>
-        <h1 className="text-5xl md:text-6xl font-black uppercase tracking-tight text-black leading-[0.9] mb-4">
+        <h1 className="text-4xl md:text-6xl font-black uppercase tracking-tight text-black leading-[0.9] mb-4">
           The Zen AI<br/>Literacy Constitution
         </h1>
         <div className="h-1 w-32 bg-black mx-auto"></div>
@@ -322,7 +273,7 @@ const Header = () => (
         <span>Ver. 2.0</span>
       </div>
 
-      <p className="font-serif italic text-2xl text-gray-800 px-8 leading-relaxed max-w-3xl mx-auto">
+      <p className="font-serif italic text-xl md:text-2xl text-gray-800 px-4 md:px-8 leading-relaxed max-w-3xl mx-auto">
         "We are not building tools. We are building the builders."
       </p>
     </div>
@@ -330,10 +281,10 @@ const Header = () => (
 );
 
 const Article = ({ number, title, children }) => (
-  <section className="mb-20 interactive-line-container relative z-10 animate-enter delay-100">
+  <section className="mb-16 interactive-line-container relative z-10 animate-enter" style={{ animationDelay: '0.1s' }}>
     <div className="flex items-center gap-6 mb-8 border-b border-gray-200 pb-4">
       <div className="font-mono text-xl font-bold text-gray-300 shrink-0 select-none">ART. {number}</div>
-      <h2 className="font-sans text-2xl font-black uppercase tracking-tight text-black">{title}</h2>
+      <h2 className="font-sans text-xl md:text-2xl font-black uppercase tracking-tight text-black">{title}</h2>
     </div>
     <div className="pl-0 md:pl-16 space-y-8">
       {children}
@@ -354,7 +305,7 @@ const Subsection = ({ id, title, children }) => (
 );
 
 const Sidebar = ({ scrollTo }) => (
-  <div className="hidden xl:flex fixed left-12 top-12 bottom-12 w-64 no-print flex-col justify-between z-50">
+  <div className="hidden xl:flex fixed left-4 top-12 bottom-12 w-56 no-print flex-col justify-between z-50">
     <div>
       <div className="font-mono text-[10px] uppercase tracking-widest text-gray-400 mb-6 border-b border-gray-200 pb-2">
         Index
@@ -400,73 +351,81 @@ const Sidebar = ({ scrollTo }) => (
          </div>
       </div>
     </div>
-
-    <div>
-      <div className="font-mono text-[10px] uppercase tracking-widest text-gray-400 mb-2">Verification</div>
-      <div className="flex items-center gap-2 border border-black/10 bg-white p-3 rounded-sm shadow-sm">
-        <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-        <span className="font-sans text-[10px] font-bold text-black uppercase tracking-tight">System Verified</span>
-      </div>
-    </div>
   </div>
 );
 
 export default function ZenConstitutionFederal() {
+  const containerRef = useRef(null);
+
   const scrollTo = (id) => {
     const el = document.getElementById(id);
     if(el) el.scrollIntoView({ behavior: 'smooth' });
   };
 
+  // Auto-resize for Wix/Iframes
+  useEffect(() => {
+    const sendHeight = () => {
+      if (containerRef.current) {
+        const height = containerRef.current.scrollHeight;
+        window.parent.postMessage({ type: 'resize', height }, '*');
+      }
+    };
+    sendHeight();
+    window.addEventListener('resize', sendHeight);
+    return () => window.removeEventListener('resize', sendHeight);
+  }, []);
+
   return (
-    <div className="min-h-screen py-4 md:py-8 px-4 md:px-0 bg-[#E5E5E5]">
+    <div className="min-h-0 bg-transparent flex justify-center w-full">
       <Styles />
       <Sidebar scrollTo={scrollTo} />
 
-      <main className="max-w-[215mm] mx-auto bg-white doc-shadow min-h-[297mm] relative overflow-hidden bg-white">
+      {/* Main Container: Fluid width for mobile/embeds, Max width for desktop */}
+      <main ref={containerRef} className="doc-container w-full max-w-[210mm] bg-white relative overflow-hidden">
         
         {/* Background Layers */}
         <div className="silver-mesh"></div>
         <ParticleCanvas />
 
-        {/* Content Container */}
-        <div className="p-8 md:p-16 relative z-10">
+        {/* Content Container - Reduced Top Padding */}
+        <div className="p-6 md:p-16 pt-10 md:pt-16 relative z-10">
           
           <Header />
 
           {/* Preamble */}
-          <div id="preamble" className="mb-20 bg-white/90 backdrop-blur-sm p-10 border-l-[6px] border-black shadow-sm animate-enter delay-200">
+          <div id="preamble" className="mb-20 bg-white/95 backdrop-blur-sm p-8 md:p-10 border-l-[6px] border-black shadow-sm animate-enter" style={{ animationDelay: '0.2s' }}>
             <span className="font-mono text-xs uppercase text-gray-500 mb-4 block tracking-[0.2em]">Preamble</span>
-            <p className="serif-body text-xl font-medium text-justify leading-relaxed text-gray-900">
-              We, the community of Intelligence Architects, recognizing that artificial intelligence represents the most significant technological transformation in human history, and acknowledging our responsibility to ensure this power serves humanity's highest aspirations, hereby establish this Constitution to guide the education, deployment, and governance of AI systems. This Constitution is not a set of rules to constrain creativity. It is a foundation upon which to build with confidence—a shared understanding that enables bold innovation while preserving human dignity, safety, and agency.
+            <p className="serif-body text-lg md:text-xl font-medium text-justify leading-relaxed text-gray-900">
+              We, the community of Intelligence Architects, recognizing that artificial intelligence represents the most significant technological transformation in human history, hereby establish this Constitution. In an era where verified youth capability is redefining the workforce, ZEN AI Co. stands as the first ecosystem in U.S. history to successfully guide adolescent practitioners through the deployment of cloud-hosted AI infrastructure. This document enshrines our commitment to building over consuming, and to ensuring this power serves humanity's highest aspirations.
             </p>
           </div>
 
-          {/* Article I: Definitions (New) */}
+          {/* Article I: Definitions */}
           <div id="art-i">
             <Article number="I" title="Definitions & Scope">
               <Subsection id="SEC 1.1" title="The Intelligence Architect">
-                An individual who designs, builds, and deploys AI systems with an understanding of their mechanistic operations, failure modes, and societal impact. This distinction separates the mere user from the creator.
+                An individual who designs, builds, and deploys AI systems with an understanding of their mechanistic operations. This distinction separates the mere user from the creator.
               </Subsection>
-              <Subsection id="SEC 1.2" title="The Artifact">
-                Any deployable AI system, application, or agent created by a student or practitioner. An artifact is the unit of proof for competence; theory without artifact is invalid.
+              <Subsection id="SEC 1.2" title="The Validated Artifact">
+                The only accepted currency of competence. A deployable AI system, application, or agent created by a practitioner. Theory without artifact is null.
               </Subsection>
-              <Subsection id="SEC 1.3" title="The Ecosystem">
-                The interconnected network of ZEN AI Co. platforms, tools, and community members, operating under the jurisdiction of these principles.
+              <Subsection id="SEC 1.3" title="The ZEN Ecosystem">
+                The first verified youth AI literacy program in the United States. A network of platforms and protocols designed to increase leverage, revenue, and scale for its architects.
               </Subsection>
             </Article>
           </div>
 
-          {/* Article II: Literacy */}
+          {/* Article II: Literacy - REWRITTEN FOR GROUNDBREAKING CONTEXT */}
           <div id="art-ii">
-            <Article number="II" title="The Right to AI Literacy">
-              <Subsection id="SEC 2.1" title="Universal Access">
-                Every person, regardless of age, background, economic status, or geographic location, possesses an inherent right to understand and meaningfully participate in the AI-transformed world. AI literacy is not a privilege for the technical elite; it is a civic necessity. The ability to understand, evaluate, and deploy AI systems should be as universal as reading and mathematics.
+            <Article number="II" title="The Methodology of Praxis">
+              <Subsection id="SEC 2.1" title="The Hands-On Mandate">
+                We reject the passive consumption of theory as a valid form of AI education. True literacy is only achieved through the friction of deployment. Every ZEN practitioner, regardless of tenure, must continuously ship functioning infrastructure to maintain standing.
               </Subsection>
-              <Subsection id="SEC 2.2" title="The Deployment Imperative">
-                Understanding AI requires doing AI. Theory without practice produces spectators, not architects. We therefore commit that every learning experience shall culminate in a deployable artifact. Credentials shall be linked to proof of capability, not mere attendance. Portfolios of deployed work shall replace certificates of completion.
+              <Subsection id="SEC 2.2" title="The Age-Agnostic Capability">
+                History records that in 2025, ZEN AI Co. proved that competence knows no biological age. We hold that youth as young as 11 possess the capacity to architect production-grade systems. We therefore reject the infantilization of technology education. Capability is the only hierarchy we recognize.
               </Subsection>
-              <Subsection id="SEC 2.3" title="The Complexity Covenant">
-                Students deserve to work with real systems, not sanitized simulations that misrepresent the actual challenges of AI development. Learning environments shall reflect production-grade complexity. Failure modes, edge cases, and ethical dilemmas shall be central to education.
+              <Subsection id="SEC 2.3" title="Infrastructure Over Content">
+                Content is ephemeral; infrastructure is leverage. The ZEN Architect builds systems that generate value, rather than merely generating content. We build the rails upon which the future runs.
               </Subsection>
             </Article>
           </div>
@@ -477,34 +436,34 @@ export default function ZenConstitutionFederal() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-6">
                 <div className="border border-gray-200 p-6 bg-white/80 backdrop-blur-sm hover:border-black transition-colors">
                   <h4 className="font-sans font-bold text-sm uppercase mb-3 flex items-center gap-2">
-                    <Hash size={16} /> SEC 3.1 Competence
+                    <Hash size={16} /> SEC 3.1 Mechanistic Depth
                   </h4>
-                  <p className="text-sm serif-body">An Intelligence Architect shall possess deep understanding of the systems they create. Competence includes mechanistic understanding of processing, failure mode awareness, and performance optimization.</p>
+                  <p className="text-sm serif-body">An Architect must understand the 'why' behind the 'what'. We do not treat models as black boxes; we study the weights, the vectors, and the failure modes.</p>
                 </div>
                 <div className="border border-gray-200 p-6 bg-white/80 backdrop-blur-sm hover:border-black transition-colors">
                   <h4 className="font-sans font-bold text-sm uppercase mb-3 flex items-center gap-2">
                     <Lock size={16} /> SEC 3.2 Stewardship
                   </h4>
-                  <p className="text-sm serif-body">An Architect bears responsibility for unintended consequences. Obligations include harm prevention, transparency, accountability, and respecting user autonomy.</p>
+                  <p className="text-sm serif-body">With the power to deploy comes the duty to protect. An Architect bears responsibility for the unintended consequences of their agents.</p>
                 </div>
               </div>
-              <Subsection id="SEC 3.3" title="Continuous Learning">
-                The field of AI evolves faster than traditional education can track. An Intelligence Architect commits to perpetual growth: weekly engagement, community participation, and the humility to remain open to revision.
+              <Subsection id="SEC 3.3" title="The Speed of Irrelevance">
+                Static knowledge decays instantly in the age of AI. An Intelligence Architect commits to a state of perpetual beta, updating their mental models weekly to avoid obsolescence.
               </Subsection>
             </Article>
           </div>
 
-          {/* Article IV: Deployment */}
+          {/* Article IV: Deployment - REWRITTEN FOR HISTORICAL IMPORTANCE */}
           <div id="art-iv">
-            <Article number="IV" title="Deployment Protocols">
-              <Subsection id="SEC 4.1" title="The Containment Doctrine">
-                Autonomous systems shall operate within defined boundaries that prevent unintended consequences. All agents shall have explicit permission scopes, and tool access shall follow the principle of least privilege. Actions with irreversible consequences shall require human confirmation.
+            <Article number="IV" title="The Deployment Protocols">
+              <Subsection id="SEC 4.1" title="The Living Credential">
+                The era of the paper certificate is over. A portfolio of live, user-facing applications is the only verified proof of skill. ZEN credentials are dynamic, tied to the uptime and complexity of deployed systems.
               </Subsection>
-              <Subsection id="SEC 4.2" title="The Transparency Mandate">
-                Users have the right to understand when they are interacting with AI. Significant decisions shall be explainable in human-understandable terms. Data sources and model limitations shall be documented.
+              <Subsection id="SEC 4.2" title="The Containment Doctrine">
+                Autonomous systems shall operate within defined boundaries. All agents shall have explicit permission scopes, and tool access shall follow the principle of least privilege.
               </Subsection>
               <Subsection id="SEC 4.3" title="Human-in-the-Loop">
-                Automation shall enhance human judgment, not replace it in critical domains. High-stakes decisions (medical, legal, financial) shall include human review. Override mechanisms shall be accessible and functional.
+                Automation shall enhance human judgment, not replace it in critical domains. We build systems that amplify human intent, not systems that subvert it.
               </Subsection>
             </Article>
           </div>
@@ -517,7 +476,7 @@ export default function ZenConstitutionFederal() {
                       <div className="font-mono text-xs text-gray-500 w-24 shrink-0 pt-1">SEC 5.1</div>
                       <div>
                         <strong className="font-sans text-sm block uppercase mb-2 text-black">The Bias Imperative</strong>
-                        <span className="serif-body text-base text-gray-700">AI systems inherit bias. This is a fundamental property to be managed. Outputs shall be tested across demographic groups before deployment.</span>
+                        <span className="serif-body text-base text-gray-700">AI systems inherit bias. We treat this as a fundamental engineering constraint to be managed, tested, and mitigated before deployment.</span>
                       </div>
                   </div>
                   <div className="flex gap-6 border-b border-gray-100 pb-6">
@@ -525,13 +484,6 @@ export default function ZenConstitutionFederal() {
                       <div>
                         <strong className="font-sans text-sm block uppercase mb-2 text-black">The Privacy Compact</strong>
                         <span className="serif-body text-base text-gray-700">Personal data is a sacred trust. Anonymization and aggregation shall be preferred over individual-level data.</span>
-                      </div>
-                  </div>
-                  <div className="flex gap-6 border-b border-gray-100 pb-6">
-                      <div className="font-mono text-xs text-gray-500 w-24 shrink-0 pt-1">SEC 5.3</div>
-                      <div>
-                        <strong className="font-sans text-sm block uppercase mb-2 text-black">Documentation Standard</strong>
-                        <span className="serif-body text-base text-gray-700">System architecture and data provenance must be recorded. What is not documented does not exist.</span>
                       </div>
                   </div>
               </div>
@@ -553,8 +505,8 @@ export default function ZenConstitutionFederal() {
               <Subsection id="SEC 7.1" title="The Teaching Imperative">
                 Those who have learned bear responsibility to help others learn. Mentorship shall be a core activity, and barriers to entry shall be actively lowered.
               </Subsection>
-              <Subsection id="SEC 7.2" title="Collaboration & Future">
-                Complex challenges require collective intelligence. Short-term convenience shall not override long-term safety. Precedents shall be set intentionally, not accidentally.
+              <Subsection id="SEC 7.2" title="Legacy & Future">
+                We are setting the precedents for the next century of human-machine interaction. We choose to build a future where AI empowers the many, not just the few.
               </Subsection>
             </Article>
           </div>
@@ -630,10 +582,6 @@ export default function ZenConstitutionFederal() {
 
         </div>
       </main>
-
-      <div className="text-center mt-12 mb-12 space-y-2 no-print opacity-50">
-        <p className="font-mono text-xs text-gray-500">System Note: Document formatted for ISO A4/Letter print standards.</p>
-      </div>
     </div>
   );
 }
